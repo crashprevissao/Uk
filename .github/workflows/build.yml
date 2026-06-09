@@ -1,0 +1,100 @@
+name: Compilar MarauderApp Completo
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: beevelop/cordova:latest
+
+    steps:
+      - name: 🛠️ Preparar Build e Imagens
+        run: |
+          cordova create MarauderApp com.exemplo.marauderapp MarauderApp
+          cd MarauderApp
+          cordova platform add android@13.0.0
+          
+          # Baixar imagens
+          mkdir -p res/icon/android
+          mkdir -p www/img
+          curl -L "https://img.icons8.com/color/512/futurama-bender.png" -o res/icon/android/icon.png
+          curl -L "https://i.ibb.co/6P74S4Z/54639.jpg" -o www/img/fundo.jpg
+          
+          # Configurar config.xml para forçar o ícone
+          sed -i '/<platform name="android">/a \    <icon src="res/icon/android/icon.png" />' config.xml
+          
+          # Patch de segurança
+          FILE_PATH=$(find plugins -name "Serial.java" | head -n 1)
+          sed -i 's/PendingIntent.getBroadcast(context, 0, intent, 0)/PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)/g' "$FILE_PATH"
+          
+      - name: 📝 Copiar Interface com Fundo Ajustado
+        run: |
+          cat << 'EOF' > MarauderApp/www/index.html
+          <!DOCTYPE html>
+          <html>
+          <head>
+              <meta charset="UTF-8">
+              <style>
+                  body {
+                      font-family: sans-serif;
+                      padding: 10px;
+                      margin: 0;
+                      background: url('img/fundo.jpg') no-repeat center center fixed;
+                      background-size: cover;
+                      color: #fff;
+                      min-height: 100vh;
+                  }
+                  button{width:100%;padding:14px;margin-bottom:8px;background:rgba(34,34,34,0.6);border:1px solid #444;color:#fff;border-radius:6px;font-weight:bold;}
+                  .btn-connect{background:rgba(0,68,0,0.6);border-color:#0f0;margin-bottom:20px;}
+                  .btn-back{background:rgba(68,0,0,0.6);border-color:#f00;margin-top:20px;}
+                  .menu-screen{display:none;} #main-menu{display:block;}
+                  #console{height:100px;background:rgba(0,0,0,0.7);color:#0f0;overflow-y:scroll;margin-bottom:10px;font-size:10px;padding:5px;}
+                  h1{text-align:center;color:#0f0;text-shadow: 2px 2px #000;margin-top:0;}
+              </style>
+          </head>
+          <body>
+              <h1>MARAUDER</h1>
+              <button class="btn-connect" onclick="conectar()">⚡ CONECTAR USB ⚡</button>
+              <div id="console">Terminal pronto...</div>
+              
+              <div id="main-menu" class="menu-screen">
+                  <button onclick="show('menu-bt')">🔹 Bluetooth</button>
+                  <button onclick="show('menu-atk')">💥 Ataques</button>
+                  <button onclick="show('menu-sel')">📋 Listas</button>
+                  <button onclick="show('menu-sniff')">👁️ Sniffing</button>
+                  <button onclick="show('menu-mon')">📡 Monitor</button>
+                  <button onclick="show('menu-gps')">📍 GPS</button>
+                  <button onclick="show('menu-sis')">⚙️ Sistema</button>
+              </div>
+
+              <div id="menu-bt" class="menu-screen"><button onclick="enviar('sniffbt')">Sniff BT</button><button onclick="enviar('btwardrive')">BT Wardrive</button><button onclick="enviar('jambt')">Jam BT</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+              <div id="menu-atk" class="menu-screen"><button onclick="enviar('attack -t beacon')">Beacon</button><button onclick="enviar('attack -t deauth')">Deauth</button><button onclick="enviar('attack -t probe')">Probe</button><button onclick="enviar('evilportal -c start')">EvilPortal</button><button onclick="enviar('stopattack')">🛑 PARAR</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+              <div id="menu-sel" class="menu-screen"><button onclick="enviar('list -a')">Listar APs</button><button onclick="enviar('list -c')">Listar Clientes</button><button onclick="enviar('clearlist -a')">Limpar APs</button><button onclick="enviar('clearlist -c')">Limpar Clientes</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+              <div id="menu-sniff" class="menu-screen"><button onclick="enviar('sniffraw')">Sniff Raw</button><button onclick="enviar('sniffbeacon')">Sniff Beacon</button><button onclick="enviar('sniffprobe')">Sniff Probe</button><button onclick="enviar('sniffpwn')">Sniff Pwn</button><button onclick="enviar('stopscan')">🛑 PARAR</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+              <div id="menu-mon" class="menu-screen"><button onclick="enviar('sigmon')">Monitor Sinal</button><button onclick="enviar('scanap')">Scan APs</button><button onclick="enviar('scansta')">Scan Stations</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+              <div id="menu-gps" class="menu-screen"><button onclick="enviar('gpsdata')">Dados GPS</button><button onclick="enviar('nmea')">Ver NMEA</button><button onclick="enviar('gpsreset')">Reset GPS</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+              <div id="menu-sis" class="menu-screen"><button onclick="enviar('reboot')">🔄 Reiniciar</button><button onclick="enviar('settings')">⚙️ Config</button><button onclick="enviar('help')">❓ Ajuda</button><button class="btn-back" onclick="show('main-menu')">Voltar</button></div>
+
+              <script src="cordova.js"></script>
+              <script>
+                  function show(id){document.querySelectorAll('.menu-screen').forEach(s=>s.style.display='none');document.getElementById(id).style.display='block';}
+                  function conectar(){if(window.serial)window.serial.requestPermission(()=>window.serial.open({baudRate:115200},()=>document.getElementById('console').innerText="Conectado!",(e)=>alert(e)),(e)=>alert("Erro: "+e));}
+                  function enviar(c){if(window.serial){window.serial.write(c+"\\n");} else {alert("USB desconectado");}}
+              </script>
+          </body>
+          </html>
+          EOF
+
+      - name: 🚀 Compilar
+        run: |
+          cd MarauderApp
+          cordova prepare android
+          cordova build android -- --no-daemon
+
+      - name: 📥 Baixar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarauderApp-Final
+          path: MarauderApp/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+
